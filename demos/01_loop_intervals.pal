@@ -1,0 +1,11 @@
+# Demo 1: Intraprocedural dataflow and interval abstract interpretation
+# A bounded counting loop: interval analysis with widening + narrowing
+# proves the postcondition i == limit (limit = 10).
+fn main() {
+    let i = 0;
+    while (i < 10) {
+        i = i + 1;
+    }
+    assert(i == 10, loop_postcondition);
+    assert(i > 0, positive_counter);
+}

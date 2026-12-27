@@ -1,0 +1,17 @@
+# Demo 3: Context-insensitive vs context-sensitive pointer analysis.
+# set_first(p, q) writes through p and reads through q. With k=0 the call
+# strings mix (p and q overlap) -> false alarm on no_cross_flow; with k=1
+# the two call sites stay separate and no_cross_flow is provably safe.
+fn set_first(p, q) {
+    p.val = 99;
+    let v = q.val;
+    assert(v == 0, no_cross_flow);
+}
+
+fn main() {
+    let a = new[1];
+    let b = new[1];
+    let c = new[1];
+    set_first(a, b);
+    set_first(b, c);
+}

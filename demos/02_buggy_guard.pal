@@ -1,0 +1,10 @@
+# Demo 2: Symbolic execution finds a counterexample on a branching guard.
+# For seed <= 0 the second assertion fails; Z3 returns seed#0 = 0.
+fn main() {
+    let x = input(seed);
+    if (x > 5) {
+        assert(x < 3, upper_guard_bug);
+    } else {
+        assert(x > 0, lower_guard_bug);
+    }
+}

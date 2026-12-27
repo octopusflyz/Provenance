@@ -1,0 +1,17 @@
+# Demo 4: Interprocedural propagation, SSA phi nodes, and symbolic execution.
+fn clamp(v, lo, hi) {
+    if (v < lo) {
+        return lo;
+    }
+    if (v > hi) {
+        return hi;
+    }
+    return v;
+}
+
+fn main() {
+    let x = input(seed);
+    let y = clamp(x, 0, 10);
+    assert(y >= 0, nonneg);
+    assert(y <= 10, bounded);
+}

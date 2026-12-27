@@ -1,0 +1,9 @@
+# Demo 5: Loop with a symbolic bound; symbolic execution finds k < 0.
+fn main() {
+    let n = input(k);
+    let i = 0;
+    while (i < n) {
+        i = i + 1;
+    }
+    assert(i == n, loop_bound);
+}
