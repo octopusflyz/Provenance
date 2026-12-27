@@ -52,9 +52,11 @@ def build_ssa(cfg: CFG) -> SSAResult:
 
     # Iterated dominance frontier DF+ for each variable's definition blocks,
     # pruned to variables actually live-in at the frontier block (Cytron et al.).
+    # 剪枝 SSA：变量在这个块不活跃就别插 φ，少造垃圾
     live_in = LiveVariables(cfg).run().IN
     phi_vars: dict[str, set[str]] = {v: set() for v in def_blocks}
     for var, defs in def_blocks.items():
+        # DF+ 就是反复求 DF 直到不动点
         work = list(defs)
         seen = set(defs)
         while work:
@@ -77,6 +79,7 @@ def build_ssa(cfg: CFG) -> SSAResult:
     def new_name(var: str) -> str:
         counts[var] = counts.get(var, 0) + 1
         name = f"{var}_{counts[var]}"
+        # 每个变量一个栈：定义压栈、使用取栈顶、出块弹栈
         stacks.setdefault(var, []).append(name)
         return name
 
@@ -85,6 +88,7 @@ def build_ssa(cfg: CFG) -> SSAResult:
             return stacks[var][-1]
         return var
 
+    # 重命名按支配树走，不按 CFG 走，顺序才对
     children: dict[str, list[str]] = {b: [] for b in cfg.blocks}
     for b, d in cfg.idom.items():
         if d is not None and d in children:
@@ -106,6 +110,7 @@ def build_ssa(cfg: CFG) -> SSAResult:
                 new = new_name(ins.result)
                 pushed.append(ins.result)
                 ins.result = new
+        # 前驱块填后继 φ 对应的入边值
         for succ, _ in cfg.blocks[b].succs:
             for phi in phis.get(succ, []):
                 phi.incoming[b] = lookup(phi.var)

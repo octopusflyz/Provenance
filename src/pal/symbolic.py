@@ -177,6 +177,7 @@ class SymbolicExecutor:
         if op == "assign":
             return a
         if op == "input":
+            # 同名 input 出现多次要带序号，别让两次输入共享一个符号
             sym = f"{ins.meta}#{len(st.inputs)}"
             zvar = z3.Int(sym)
             st.inputs[sym] = zvar
@@ -233,6 +234,7 @@ class SymbolicExecutor:
         base_val = self._eval(ins.arg1, env)
         fld = ins.arg2 if ins.op == "field_load" else "*"
         oids = self._candidate_objects(base_var, base_val, st, st.frames[-1])
+        # 指针分析给多个候选对象时就取和的近似，宁可粗一点也别漏
         if len(oids) == 1:
             return st.store.get((oids[0], fld), z3.IntVal(0))
         return z3.Sum([st.store.get((o, fld), z3.IntVal(0)) for o in oids])
@@ -288,6 +290,7 @@ class SymbolicExecutor:
                     fallthrough = frame.pc
                     for branch_truth, dest in ((truth, target), (not truth, fallthrough)):
                         bcond = cond if branch_truth else z3.Not(cond)
+                        # 分支不是两条都走，Z3 判不可行的那条直接丢掉
                         m = sat(solver, bcond, queries)
                         if m is None:
                             continue
@@ -310,6 +313,7 @@ class SymbolicExecutor:
 
                 if op == "assert":
                     cond = z3_bool(self._eval(ins.arg1, frame.env))
+                    # 找反例：Cond ∧ ¬assert 可满足就说明断言会被打破
                     m = sat(solver, z3.Not(cond), queries)
                     if m is not None:
                         ce = extract_model(m, st.inputs, name_of)
@@ -324,6 +328,7 @@ class SymbolicExecutor:
                     callee = self.prog.view(ins.target)
                     args = [self._eval(a, frame.env) for a in ins.args]
                     cenv = {p: v for p, v in zip(callee.params, args)}
+                    # 过程间就靠压栈，返回时把值回填给调用点 result
                     st.frames.append(SymFrame(ins.target, 0, cenv, ins.result))
                     continue
 
@@ -563,6 +568,7 @@ class ConcolicTester:
                 s.set("timeout", self.timeout_ms)
                 s.add(*(c for _, c, _ in path[:i]))
                 s.add(z3.Not(path[i][1]))
+                # Concolic 的分支翻转：取反一条路径约束再求解新输入
                 if s.check() == z3.sat:
                     m = s.model()
                     new_in: dict[str, int] = {}
@@ -573,6 +579,7 @@ class ConcolicTester:
                             pass
                     queue.append(new_in)
                 else:
+                    # Z3 解不动就改具体输入碰碰运气，EGT 的朴素补救
                     # Concrete remediation (EGT): mutate the seed input.
                     mut = dict(inputs)
                     for k in list(mut):

@@ -53,6 +53,7 @@ def report(pir: ProgramIR, *, tac: bool = False, sign: bool = False,
            sbfl: bool = False, slice_from: int | None = None,
            inputs: list[int] | None = None, all_: bool = False) -> str:
     out: list[str] = [f"# Provenance analysis report: {len(pir.cfgs)} functions"]
+    # --all 就是全开，演示用
     if all_:
         tac = sign = reaching = available = live = busy = interval = True
         pointer = 0
@@ -86,6 +87,7 @@ def report(pir: ProgramIR, *, tac: bool = False, sign: bool = False,
         if interval:
             out.append(f"\n## Interval analysis [{name}]\n" + IntervalAnalysis(cfg).run().table(cfg))
         if ssa:
+            # SSA 会就地改 TAC，先拷一份别把后面分析搞坏
             from copy import deepcopy
             cfg_copy = deepcopy(cfg)
             out.append("\n## SSA form [" + name + "]\n" + ssa_pretty(build_ssa(cfg_copy)))
@@ -193,6 +195,7 @@ def run_demo_suite() -> int:
     print("=" * 72)
     print("Provenance demo suite")
     print("=" * 72)
+    # demo-suite 把 demos/ 全跑一遍，交作业前自测挺方便
     for path in sorted(demos.glob("*.pal")):
         print(f"\n########## {path.name} ##########")
         pir = ProgramIR(parse(path.read_text(encoding="utf-8")))

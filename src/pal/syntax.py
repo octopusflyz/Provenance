@@ -29,6 +29,7 @@ class Token:
     span: Span
 
 
+# 关键字表，tokenize 里靠它区分 ID 和保留字
 KEYWORDS = frozenset({
     "fn", "let", "if", "else", "while", "break", "return",
     "assert", "print", "new", "true", "false", "input", "and", "or", "not",
@@ -59,6 +60,7 @@ def tokenize(src: str) -> list[Token]:
             line += 1
             col = 1
             continue
+        # # 后面到行尾都是注释，直接吃掉
         if ch == "#":
             while i < n and src[i] != "\n":
                 i += 1
@@ -83,6 +85,7 @@ def tokenize(src: str) -> list[Token]:
             col += j - i
             i = j
             continue
+        # 双字符运算符要先于单字符匹配，不然 == 会被拆成两个 =
         if src[i:i + 2] in TWO_CHAR:
             text = src[i:i + 2]
             tokens.append(Token(text, text, Span(*start, col + 2)))
@@ -266,6 +269,7 @@ class Parser:
             return True
         return False
 
+    # 顶层就是一串函数定义，main 必须有
     def parse(self) -> Program:
         funcs: dict[str, Function] = {}
         order: list[str] = []
@@ -319,6 +323,7 @@ class Parser:
                 val = self.expr()
             self.take(";")
             return Return(value=val, span=tok.span)
+        # assert 支持 assert(cond, label); 和 assert cond, label; 两种写法
         if tok.kind == "assert":
             self.take("assert")
             parenthesized = self.match("(")
@@ -344,6 +349,7 @@ class Parser:
             return Assign(target=name, value=val, span=tok.span)
         if tok.kind == "ID":
             name = self.take("ID").text
+            # 以 ID( 开头且出现在语句位置，说明是函数调用语句
             if self.peek().kind == "(":
                 val = Call(name=name, args=self.args(), span=tok.span)
                 self.take(";")
@@ -390,6 +396,7 @@ class Parser:
     def expr(self) -> Expr:
         return self.or_expr()
 
+    # 优先级从低到高一层层往下递归，标准的递归下降写法
     def or_expr(self) -> Expr:
         node = self.and_expr()
         while self.match("||") or self.match("or"):
@@ -508,6 +515,7 @@ def parse(source: str) -> Program:
     return prog
 
 
+# 把嵌套 { } 摊平，只保留 if/while 的结构
 def flatten(stmts: list[Stmt]) -> list[Stmt]:
     out: list[Stmt] = []
     for s in stmts:

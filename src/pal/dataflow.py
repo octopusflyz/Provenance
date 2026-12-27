@@ -43,6 +43,7 @@ def worklist(cfg: CFG, *, direction: str, join: Callable[[list[T]], T],
     names = list(cfg.blocks)
     IN = dict(init)
     OUT = dict(init)
+    # 按 RPO/逆 RPO 起工作表，循环收敛能快一点
     work = list(names) if direction == "forward" else list(reversed(names))
     in_queue = set(work)
     iterations = 0
@@ -55,9 +56,11 @@ def worklist(cfg: CFG, *, direction: str, join: Callable[[list[T]], T],
         else:
             sources = [s for s, _ in cfg.blocks[v].succs]
             target = "preds"
+        # IN = 所有前驱 OUT 的 ⊔；入口/出口没有前驱就用初值
         inp = join([OUT[p] for p in sources]) if sources else init[v]
         IN[v] = inp
         new_out = transfer(v, inp)
+        # 只有 OUT 变了才传播后继，这是不动点收敛的关键
         if not equal(new_out, OUT[v]):
             OUT[v] = new_out
             for succ in (getattr(cfg.blocks[v], target)):
@@ -149,6 +152,7 @@ class SignAnalysis:
         """Narrow the sign of a boolean condition variable on a branch edge."""
         s = dict(state)
         cur = s.get(cond_var, Sign("top"))
+        # 分支边上顺手收一下布尔条件变量的符号，能多挤点精度
         s[cond_var] = Sign.join(cur, Sign("pos" if truth else "zero"))
         return s
 
@@ -246,6 +250,7 @@ def all_vars(cfg: CFG) -> set[str]:
     return out
 
 
+# 这些 op 会写 result，到达定值/活跃变量都靠它判断 def
 DEF_OPS = {"const", "assign", "input", "new", "field_load", "array_load",
            "call", "param", "not", "neg", "+", "-", "*", "/", "%",
            "==", "!=", "<", "<=", ">", ">=", "&&", "||",
@@ -279,6 +284,7 @@ class ReachingDefinitions:
         for ins in self.cfg.blocks[bname].instrs:
             d = def_of(ins)
             if d is not None:
+                # kill 同名旧定值，再 gen 当前这条
                 s = {x for x in s if x[0] != d[0]}
                 s.add(d)
         return s
@@ -298,6 +304,7 @@ class ReachingDefinitions:
 # Expressions and gen/kill helpers
 # ---------------------------------------------------------------------------
 
+# 只有这些 op 算“表达式”，可用/繁忙表达式用
 EXPR_OPS = {"+", "-", "*", "/", "%", "neg", "not", "==", "!=",
             "<", "<=", ">", ">=", "&&", "||", "field_load", "array_load"}
 
@@ -415,6 +422,7 @@ class VeryBusyExpressions:
                 self.expr_defs.setdefault(v, set()).add(e)
 
     def join(self, states: list[set[tuple]]) -> set[tuple]:
+        # may 的空合并是 ⊥ = 空集
         if not states:
             return set()
         return set.intersection(*states)
@@ -485,6 +493,7 @@ class Interval:
             return other
         if other.is_bottom:
             return self
+        # 加宽：下界往下跌就干脆放 -∞，上界往上涨就放 +∞
         lo = self.lo if other.lo >= self.lo else NEG_INF
         hi = self.hi if other.hi <= self.hi else POS_INF
         return Interval(lo, hi)
@@ -493,6 +502,7 @@ class Interval:
         """Recover precision after widening (descending iteration)."""
         if other.is_bottom:
             return other
+        # 变窄：加宽甩出去的 ±∞ 再往回拉一点，补精度
         lo = other.lo if self.lo == NEG_INF else max(self.lo, other.lo)
         hi = other.hi if self.hi == POS_INF else min(self.hi, other.hi)
         return Interval(lo, hi)
@@ -598,7 +608,9 @@ class IntervalAnalysis:
     """Abstract interpretation with interval domain, edge refinement,
     widening (for termination on loops) and narrowing (for precision)."""
 
+    # 别一上来就加宽，先老老实实 join 两轮免得太糙
     WIDEN_DELAY = 2
+    # 变窄轮数给个上限，保证一定停机
     NARROW_ROUNDS = 6
 
     def __init__(self, cfg: CFG):
@@ -701,6 +713,7 @@ class IntervalAnalysis:
                 outs[(succ, edge)] = st.copy()
         return outs
 
+    # 区间域自己看不出 i<10，得从比较指令反向把边界 meet 回去
     def refine(self, st: IntervalState, cond_var: str, truth: bool, depth: int = 0) -> None:
         """Backward condition refinement along a branch edge (relational pruning)."""
         if depth > 4 or cond_var not in st.values:
@@ -784,6 +797,7 @@ class IntervalAnalysis:
             joined = self._pred_out(OUT, v)
             if v == self.cfg.entry:
                 joined = self.bottom.copy()  # entry has no predecessors
+            # 同一个块反复来才启用加宽，循环头一般最先触发
             if visits[v] >= self.WIDEN_DELAY:
                 widened = IN[v].widen(joined)
                 if widened != IN[v]:
@@ -867,6 +881,7 @@ class IntervalResult:
             cond = env.get(ins.arg1, TOP_I) if isinstance(ins.arg1, str) else TOP_I
             if cond.is_bottom:
                 verdict = "unreachable"
+            # 条件区间全为 1 ⇒ 断言一定成立，可以下 proven 结论
             elif cond.lo >= 1:
                 verdict = "proven"
             elif cond.hi <= 0:

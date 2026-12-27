@@ -21,6 +21,7 @@ from typing import Iterable
 
 from .ir import CFG, Instr, ProgramIR
 
+# Andersen 四类约束，按课堂那张表来
 ADDR = "addr"    # dst = &src
 COPY = "copy"    # dst = src
 LOAD = "load"    # dst = *src
@@ -85,6 +86,7 @@ class AndersenSolver:
     def points_to(self, name: str) -> set[str]:
         return self.pts.setdefault(name, set())
 
+    # 域敏感：同一个对象的不同字段分开记，数组统一用 *
     def heap_cell(self, base: str, field: str) -> str:
         return f"({base}.{field})" if self.field_sensitive and field != WILDCARD else f"({base}.*)"
 
@@ -99,6 +101,7 @@ class AndersenSolver:
             self.points_to(val_var)
         for var, obj in self.addrof.items():
             self.points_to(var).add(obj)
+        # 单调包含，只增不减，集合有限所以一定会停
         changed = True
         iters = 0
         while changed:
@@ -258,17 +261,20 @@ class InterproceduralPointerAnalysis:
                                         self._qualify(ins.arg1, cname)))
             for ins in sites.get(fn, []):
                 callee = ins.target
+                # k=0 就是所有调用点共用一份形参，容易串流出误报
                 next_ctx = ctx + (f"{fn}@{ins.line}",)
                 cn = self._context_name(callee, next_ctx)
                 params = self.program.prog.get(callee).params
                 for formal, actual in zip(params, ins.args):
                     self.constraints.append(Constraint(
+                        # 实参 → 形参：一条 copy 约束就够
                         COPY, self._qualify(formal, cn), self._qualify(actual, cname),
                         line=ins.line))
                 if ins.result:
                     # Return value propagation is handled by ``ret`` constraints.
                     self.constraints.append(Constraint(
                         COPY, self._qualify(ins.result, cname),
+                        # 返回值先落到 @ret@fn，调用点再从那儿拷回去
                         self._qualify(f"@ret@{callee}", cn), line=ins.line))
                 if (callee, next_ctx) not in visited:
                     work.append((callee, next_ctx))
