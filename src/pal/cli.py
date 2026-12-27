@@ -53,7 +53,7 @@ def report(pir: ProgramIR, *, tac: bool = False, sign: bool = False,
            sbfl: bool = False, slice_from: int | None = None,
            inputs: list[int] | None = None, all_: bool = False) -> str:
     out: list[str] = [f"# Provenance analysis report: {len(pir.cfgs)} functions"]
-        # --all: enable the complete analysis pipeline for demonstrations
+    # --all: enable the complete analysis pipeline for demonstrations
     if all_:
         tac = sign = reaching = available = live = busy = interval = True
         pointer = 0
@@ -87,7 +87,7 @@ def report(pir: ProgramIR, *, tac: bool = False, sign: bool = False,
         if interval:
             out.append(f"\n## Interval analysis [{name}]\n" + IntervalAnalysis(cfg).run().table(cfg))
         if ssa:
-                        # SSA renaming mutates TAC in place; operate on a copy
+            # SSA 重命名会就地修改 TAC，需先拷贝再处理
             from copy import deepcopy
             cfg_copy = deepcopy(cfg)
             out.append("\n## SSA form [" + name + "]\n" + ssa_pretty(build_ssa(cfg_copy)))
@@ -195,7 +195,7 @@ def run_demo_suite() -> int:
     print("=" * 72)
     print("Provenance demo suite")
     print("=" * 72)
-        # demo-suite runs every bundled example as a quick regression check
+    # demo-suite runs every bundled example as a quick regression check
     for path in sorted(demos.glob("*.pal")):
         print(f"\n########## {path.name} ##########")
         pir = ProgramIR(parse(path.read_text(encoding="utf-8")))

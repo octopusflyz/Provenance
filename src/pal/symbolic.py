@@ -177,7 +177,7 @@ class SymbolicExecutor:
         if op == "assign":
             return a
         if op == "input":
-                        # Disambiguate repeated ``input`` calls with a per-name ordinal
+            # 为同名 input 添加序号，避免多次调用共享同一符号
             sym = f"{ins.meta}#{len(st.inputs)}"
             zvar = z3.Int(sym)
             st.inputs[sym] = zvar
@@ -234,7 +234,7 @@ class SymbolicExecutor:
         base_val = self._eval(ins.arg1, env)
         fld = ins.arg2 if ins.op == "field_load" else "*"
         oids = self._candidate_objects(base_var, base_val, st, st.frames[-1])
-                # Over-approximate multi-target loads with the sum of candidate cells
+        # Over-approximate multi-target loads with the sum of candidate cells
         if len(oids) == 1:
             return st.store.get((oids[0], fld), z3.IntVal(0))
         return z3.Sum([st.store.get((o, fld), z3.IntVal(0)) for o in oids])
@@ -290,7 +290,7 @@ class SymbolicExecutor:
                     fallthrough = frame.pc
                     for branch_truth, dest in ((truth, target), (not truth, fallthrough)):
                         bcond = cond if branch_truth else z3.Not(cond)
-                                                # Prune infeasible branches using Z3 satisfiability
+                        # Prune infeasible branches using Z3 satisfiability
                         m = sat(solver, bcond, queries)
                         if m is None:
                             continue
@@ -313,7 +313,7 @@ class SymbolicExecutor:
 
                 if op == "assert":
                     cond = z3_bool(self._eval(ins.arg1, frame.env))
-                                        # Counterexample exists iff Cond ∧ ¬assert is satisfiable
+                    # 当且仅当 Cond ∧ ¬assert 可满足时存在反例
                     m = sat(solver, z3.Not(cond), queries)
                     if m is not None:
                         ce = extract_model(m, st.inputs, name_of)
@@ -508,7 +508,7 @@ class ConcolicTester:
                     bugs.append(Bug(ins.line, ins.meta, frame.fn,
                                     dict(inputs), [p[0] for p in path],
                                     "concrete assertion failure"))
-                    # Continue exploring after concrete failure.
+            # Continue exploring after concrete failure.
             elif op == "call" and ins.target in self.prog.views:
                 callee = self.prog.view(ins.target)
                 args = [val(a) for a in ins.args]
@@ -568,7 +568,7 @@ class ConcolicTester:
                 s.set("timeout", self.timeout_ms)
                 s.add(*(c for _, c, _ in path[:i]))
                 s.add(z3.Not(path[i][1]))
-                                # Concolic branch flip: negate one path constraint and solve
+                # Concolic branch flip: negate one path constraint and solve
                 if s.check() == z3.sat:
                     m = s.model()
                     new_in: dict[str, int] = {}
@@ -579,7 +579,7 @@ class ConcolicTester:
                             pass
                     queue.append(new_in)
                 else:
-                    # Concrete input mutation fallback when SMT solving fails (EGT)
+                    # SMT 求解失败时退化为具体输入变异（EGT 思想）
                     mut = dict(inputs)
                     for k in list(mut):
                         if rng.random() < 0.5:

@@ -49,7 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     if not test(vector):
         print("seed input does not trigger any assertion failure")
         return 1
-        # Explicitly verify 1-minimality of the ddmin result
+    # 显式验证 ddmin 结果的 1-minimal 性质
     minimal = ddmin(vector, test)
     print(f"original input: {vector}")
     print(f"ddmin 1-minimal failing input: {minimal}")

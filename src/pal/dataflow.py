@@ -43,7 +43,7 @@ def worklist(cfg: CFG, *, direction: str, join: Callable[[list[T]], T],
     names = list(cfg.blocks)
     IN = dict(init)
     OUT = dict(init)
-        # Seed the worklist in RPO (or reverse RPO) to speed up convergence
+    # 按 RPO / 逆 RPO 初始化工作表，加快循环收敛
     work = list(names) if direction == "forward" else list(reversed(names))
     in_queue = set(work)
     iterations = 0
@@ -56,11 +56,11 @@ def worklist(cfg: CFG, *, direction: str, join: Callable[[list[T]], T],
         else:
             sources = [s for s, _ in cfg.blocks[v].succs]
             target = "preds"
-                # IN[v] = ⊔ OUT[pred]; use the initial value when no predecessors exist
+        # IN[v] = ⊔ OUT[pred]；无前驱时取初值
         inp = join([OUT[p] for p in sources]) if sources else init[v]
         IN[v] = inp
         new_out = transfer(v, inp)
-                # Propagate to successors only when OUT changes (monotone fixed point)
+        # Propagate to successors only when OUT changes (monotone fixed point)
         if not equal(new_out, OUT[v]):
             OUT[v] = new_out
             for succ in (getattr(cfg.blocks[v], target)):
@@ -152,7 +152,7 @@ class SignAnalysis:
         """Narrow the sign of a boolean condition variable on a branch edge."""
         s = dict(state)
         cur = s.get(cond_var, Sign("top"))
-                # Refine the sign of the condition variable on each outgoing branch edge
+        # Refine the sign of the condition variable on each outgoing branch edge
         s[cond_var] = Sign.join(cur, Sign("pos" if truth else "zero"))
         return s
 
@@ -422,7 +422,7 @@ class VeryBusyExpressions:
                 self.expr_defs.setdefault(v, set()).add(e)
 
     def join(self, states: list[set[tuple]]) -> set[tuple]:
-                # Bottom of the must lattice: no expression holds on all paths
+        # Bottom of the must lattice: no expression holds on all paths
         if not states:
             return set()
         return set.intersection(*states)
@@ -493,7 +493,7 @@ class Interval:
             return other
         if other.is_bottom:
             return self
-                # Widening: divergent lower / upper bounds jump to -∞ / +∞
+        # Widening: divergent lower / upper bounds jump to -∞ / +∞
         lo = self.lo if other.lo >= self.lo else NEG_INF
         hi = self.hi if other.hi <= self.hi else POS_INF
         return Interval(lo, hi)
@@ -502,7 +502,7 @@ class Interval:
         """Recover precision after widening (descending iteration)."""
         if other.is_bottom:
             return other
-                # Narrowing: tighten bounds relaxed to ±∞ during widening
+        # Narrowing: tighten bounds relaxed to ±∞ during widening
         lo = other.lo if self.lo == NEG_INF else max(self.lo, other.lo)
         hi = other.hi if self.hi == POS_INF else min(self.hi, other.hi)
         return Interval(lo, hi)
@@ -608,9 +608,9 @@ class IntervalAnalysis:
     """Abstract interpretation with interval domain, edge refinement,
     widening (for termination on loops) and narrowing (for precision)."""
 
-        # Delay widening for a few iterations to preserve initial precision
+    # 延迟若干轮再启用加宽，保留初始精度
     WIDEN_DELAY = 2
-        # Cap descending iterations so narrowing always terminates
+    # 限制变窄轮数，保证下降迭代必然终止
     NARROW_ROUNDS = 6
 
     def __init__(self, cfg: CFG):
@@ -713,7 +713,7 @@ class IntervalAnalysis:
                 outs[(succ, edge)] = st.copy()
         return outs
 
-        # Propagate comparison bounds backwards into operand intervals (relational refinement)
+    # Propagate comparison bounds backwards into operand intervals (relational refinement)
     def refine(self, st: IntervalState, cond_var: str, truth: bool, depth: int = 0) -> None:
         """Backward condition refinement along a branch edge (relational pruning)."""
         if depth > 4 or cond_var not in st.values:
@@ -881,7 +881,7 @@ class IntervalResult:
             cond = env.get(ins.arg1, TOP_I) if isinstance(ins.arg1, str) else TOP_I
             if cond.is_bottom:
                 verdict = "unreachable"
-                        # Condition interval ⊆ [1, +∞] ⇒ assertion is provably true
+            # 条件区间 ⊆ [1, +∞] ⇒ 断言必然成立
             elif cond.lo >= 1:
                 verdict = "proven"
             elif cond.hi <= 0:

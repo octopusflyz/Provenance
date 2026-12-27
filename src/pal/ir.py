@@ -144,7 +144,7 @@ class Lowerer:
         # Branches store their jump target in ``arg2`` (``arg1`` is the condition
         # for if_false / if_true, unused for goto); other ops keep the canonical
         # ``arg1``/``arg2`` operand order.
-                # Jump targets are stored in ``arg2`` across all branch opcodes
+        # 分支指令的跳转目标统一存放在 arg2，避免与条件操作数混淆
         if op in ("goto", "if_false", "if_true") and arg2 is None:
             arg2 = arg1
             arg1 = None
@@ -157,7 +157,7 @@ class Lowerer:
         for p in self.fn.params:
             self.emit("param", arg1=p, line=self.fn.span.line)
         self.stmts(flatten(self.fn.body))
-                # Emit an implicit return so the CFG always has a valid terminator
+        # Emit an implicit return so the CFG always has a valid terminator
         self.emit("ret", line=self.fn.span.line)
         return self.instrs
 
@@ -169,7 +169,7 @@ class Lowerer:
         line = s.span.line
         if isinstance(s, Assign):
             val = self.expr(s.value)
-                        # Emit a def for the base so dataflow observes the field write
+            # Emit a def for the base so dataflow observes the field write
             if s.field is not None:
                 # ``base.field = val``: base expression is a variable or chain.
                 base = s.target
@@ -185,7 +185,7 @@ class Lowerer:
                 self.emit("assign", result=s.target, arg1=val, line=line)
         elif isinstance(s, If):
             cond = self.expr(s.cond)
-                        # Lower if as: false -> else label, true -> fall-through
+            # Lower if as: false -> else label, true -> fall-through
             else_l = self.label("Lelse")
             end_l = self.label("Lend")
             self.emit("if_false", arg1=cond, arg2=else_l, line=line)
@@ -195,7 +195,7 @@ class Lowerer:
             self.stmts(s.else_body)
             self.emit("label", arg1=end_l, label=end_l, line=line)
         elif isinstance(s, While):
-                        # Loop header is the back-edge target; body is a separate block
+            # Loop header is the back-edge target; body is a separate block
             head_l = self.label("Lhead")
             body_l = self.label("Lbody")
             end_l = self.label("Lend")
@@ -254,7 +254,7 @@ class Lowerer:
                 rhs_l = self.label("Lrhs")
                 end_l = self.label("Lend")
                 l = self.expr(e.lhs)
-                                # Short-circuit &&: default to 0, jump out if lhs is false
+                # Short-circuit &&: default to 0, jump out if lhs is false
                 self.emit("const", result=t, arg1=0, line=line)
                 self.emit("if_false", arg1=l, arg2=end_l, line=line)
                 self.emit("label", arg1=rhs_l, label=rhs_l, line=line)
@@ -267,7 +267,7 @@ class Lowerer:
                 rhs_l = self.label("Lrhs")
                 end_l = self.label("Lend")
                 l = self.expr(e.lhs)
-                                # Short-circuit ||: default to 1, jump out if lhs is true
+                # Short-circuit ||: default to 1, jump out if lhs is true
                 self.emit("const", result=t, arg1=1, line=line)
                 self.emit("if_true", arg1=l, arg2=end_l, line=line)
                 self.emit("label", arg1=rhs_l, label=rhs_l, line=line)
@@ -284,7 +284,7 @@ class Lowerer:
         if isinstance(e, Alloc):
             size = self.expr(e.size)
             t = self.fresh("obj")
-                        # ``new`` allocates an abstract object id; heap is modeled downstream
+            # ``new`` allocates an abstract object id; heap is modeled downstream
             self.emit("new", result=t, arg1=size, line=line)
             return t
         if isinstance(e, FieldLoad):
@@ -321,7 +321,7 @@ def build_cfg(name: str, instrs: list[Instr]) -> CFG:
     # ``assert`` continues to the next statement on success (and aborts on
     # failure, modelled by an edge to the virtual exit), so only unconditional
     # jumps, conditional branches, and returns end a basic block.
-        # ``assert`` continues on success, so it is not a basic-block terminator
+    # ``assert`` continues on success, so it is not a basic-block terminator
     terminators = {"goto", "if_false", "if_true", "ret"}
     for i, ins in enumerate(instrs):
         if ins.label:
@@ -348,7 +348,7 @@ def build_cfg(name: str, instrs: list[Instr]) -> CFG:
         if ins.label:
             label_block[ins.label] = owner[i]
 
-        # Virtual exit block: target of returns and failing assertions
+    # 虚拟出口块：ret 与失败的 assert 均汇聚于此
     exit_name = f"B{len(sorted_leaders)}"
     blocks[exit_name] = Block(exit_name, [])
 
@@ -358,7 +358,7 @@ def build_cfg(name: str, instrs: list[Instr]) -> CFG:
             continue
         last = blk.instrs[-1]
         next_block = f"B{idx + 1}" if idx + 1 < len(blocks) else exit_name
-                # The block's last instruction determines its outgoing CFG edges
+        # The block's last instruction determines its outgoing CFG edges
         if last.op == "goto":
             blk.succs.append((label_block[last.arg2], "uncond"))  # type: ignore[index]
         elif last.op == "if_false":
@@ -400,7 +400,7 @@ def compute_dominators(cfg: CFG) -> None:
     # Prune unreachable blocks created by fall-through after unconditional
     # terminators: they cannot be reached from the entry and would otherwise
     # pollute dominators / dataflow results.
-        # Prune unreachable fall-through blocks before computing dominators
+    # 剪掉不可达的顺序块，避免干扰支配关系计算
     reachable: set[str] = set()
     stack = [cfg.entry]
     while stack:
@@ -434,7 +434,7 @@ def compute_dominators(cfg: CFG) -> None:
                 changed = True
 
     dom[cfg.entry] = {cfg.entry}
-        # Immediate dominator = strict dominator with the largest dominator set
+    # 最近严格支配者即支配集最大的那个严格支配者
     idom: dict[str, Optional[str]] = {cfg.entry: None}
     for n in rpo:
         if n == cfg.entry:
@@ -444,7 +444,7 @@ def compute_dominators(cfg: CFG) -> None:
         # dominator tree, the one whose dom set is largest).
         idom[n] = max(strict, key=lambda d: (len(dom[d]), rpo.index(d))) if strict else None
 
-        # Cytron's nearest-common-dominator query along the idom chain
+    # 沿 idom 链上升求最近公共支配者（Cytron 算法）
     def intersects(a: str, b: str) -> str:
         """Nearest common dominator via idom chain (Cytron et al.)."""
         while a != b and a in dom and b in dom:

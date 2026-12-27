@@ -29,7 +29,7 @@ class Token:
     span: Span
 
 
-# Reserved words distinguished from identifiers during tokenization
+# 关键字表：词法阶段据此把保留字与标识符分开
 KEYWORDS = frozenset({
     "fn", "let", "if", "else", "while", "break", "return",
     "assert", "print", "new", "true", "false", "input", "and", "or", "not",
@@ -60,7 +60,7 @@ def tokenize(src: str) -> list[Token]:
             line += 1
             col = 1
             continue
-                # Skip '#' line comments
+        # Skip '#' line comments
         if ch == "#":
             while i < n and src[i] != "\n":
                 i += 1
@@ -85,7 +85,7 @@ def tokenize(src: str) -> list[Token]:
             col += j - i
             i = j
             continue
-                # Match two-character operators before single-character ones
+        # Match two-character operators before single-character ones
         if src[i:i + 2] in TWO_CHAR:
             text = src[i:i + 2]
             tokens.append(Token(text, text, Span(*start, col + 2)))
@@ -269,7 +269,7 @@ class Parser:
             return True
         return False
 
-        # Top level is a sequence of function definitions; ``main`` is required
+    # 顶层由若干函数定义组成，其中必须包含 main
     def parse(self) -> Program:
         funcs: dict[str, Function] = {}
         order: list[str] = []
@@ -323,7 +323,7 @@ class Parser:
                 val = self.expr()
             self.take(";")
             return Return(value=val, span=tok.span)
-                # Accept both ``assert(cond, label);`` and ``assert cond, label;``
+        # Accept both ``assert(cond, label);`` and ``assert cond, label;``
         if tok.kind == "assert":
             self.take("assert")
             parenthesized = self.match("(")
@@ -349,7 +349,7 @@ class Parser:
             return Assign(target=name, value=val, span=tok.span)
         if tok.kind == "ID":
             name = self.take("ID").text
-                        # ``ID(`` in statement position denotes a call statement
+            # ``ID(`` in statement position denotes a call statement
             if self.peek().kind == "(":
                 val = Call(name=name, args=self.args(), span=tok.span)
                 self.take(";")
@@ -396,7 +396,7 @@ class Parser:
     def expr(self) -> Expr:
         return self.or_expr()
 
-        # Recursive descent ordered from lowest to highest precedence
+    # Recursive descent ordered from lowest to highest precedence
     def or_expr(self) -> Expr:
         node = self.and_expr()
         while self.match("||") or self.match("or"):
@@ -515,7 +515,7 @@ def parse(source: str) -> Program:
     return prog
 
 
-# Flatten nested blocks while preserving if / while control structure
+# 展平嵌套块，只保留 if / while 的控制结构
 def flatten(stmts: list[Stmt]) -> list[Stmt]:
     out: list[Stmt] = []
     for s in stmts:

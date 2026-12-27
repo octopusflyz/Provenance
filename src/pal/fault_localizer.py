@@ -34,7 +34,7 @@ class PDG:
     def backward_slice(self, criterion: tuple[str, int]) -> set[tuple[str, int]]:
         rev: dict[tuple[str, int], set[tuple[str, int]]] = {}
         for src, dst in self.all_edges():
-                        # Backward slice = reverse reachability over PDG edges
+            # 后向切片即沿 PDG 边反向可达的语句集合
             rev.setdefault(dst, set()).add(src)
         seen = {criterion}
         work = [criterion]
@@ -116,7 +116,7 @@ def build_pdg(cfg: CFG) -> PDG:
         needed = uses(cfg.instrs[use_idx])
         if not needed:
             continue
-                # Combine block-entry reaching definitions with earlier defs in this block
+        # Combine block-entry reaching definitions with earlier defs in this block
         reaching = set(rd.IN[bname])
         for ins in cfg.blocks[bname].instrs:
             i = cfg.idx(ins)
@@ -145,7 +145,7 @@ def build_pdg(cfg: CFG) -> PDG:
         bnode = by_idx.get(bidx)
         if bnode is None:
             continue
-                # Stop at the branch's immediate post-dominator (handles early returns)
+        # Stop at the branch's immediate post-dominator (handles early returns)
         stop = ipdom.get(b)
         for s, edge in blk.succs:
             runner = s
@@ -205,7 +205,7 @@ class Spectra:
 
     @staticmethod
     def ochiai(aef: int, anf: int, aep: int, anp: int) -> float:
-                # Ochiai: aef / sqrt((aef + anf) * (aef + aep))
+        # Ochiai 可疑度：aef / sqrt((aef + anf) * (aef + aep))
         denom = math.sqrt((aef + anf) * (aef + aep))
         return aef / denom if denom > 0 else 0.0
 
@@ -213,7 +213,7 @@ class Spectra:
     def tarantula(aef: int, anf: int, aep: int, anp: int) -> float:
         nf = aef + anf
         np_ = aep + anp
-                # Tarantula: failed-hit ratio normalized by passed-hit ratio
+        # Tarantula 可疑度：失败命中率与通过命中率的归一化比值
         failed = aef / nf if nf else 0.0
         passed = aep / np_ if np_ else 0.0
         return failed / (failed + passed) if (failed + passed) > 0 else 0.0
@@ -287,7 +287,6 @@ def ddmin(candidate: list, test: Callable[[list], bool]) -> list:
             chunks = [current[i:i + chunk] for i in range(0, len(current), chunk)]
             reduced = None
             for c in chunks:
-                                # ddmin: first try retaining each individual 1/n chunk
                 if test(c):
                     reduced = c
                     n = 2

@@ -52,11 +52,11 @@ def build_ssa(cfg: CFG) -> SSAResult:
 
     # Iterated dominance frontier DF+ for each variable's definition blocks,
     # pruned to variables actually live-in at the frontier block (Cytron et al.).
-        # Pruned SSA: insert φ only where the variable is live-in
+    # 剪枝 SSA：仅在变量 live-in 的块插入 φ 函数
     live_in = LiveVariables(cfg).run().IN
     phi_vars: dict[str, set[str]] = {v: set() for v in def_blocks}
     for var, defs in def_blocks.items():
-            # Iterated dominance frontier (DF+) via a fixed-point worklist
+        # 迭代支配边界 DF+：反复求 DF 至不动点
         work = list(defs)
         seen = set(defs)
         while work:
@@ -79,7 +79,7 @@ def build_ssa(cfg: CFG) -> SSAResult:
     def new_name(var: str) -> str:
         counts[var] = counts.get(var, 0) + 1
         name = f"{var}_{counts[var]}"
-                # Per-variable renaming stack: push on def, read top on use, pop on exit
+        # Per-variable renaming stack: push on def, read top on use, pop on exit
         stacks.setdefault(var, []).append(name)
         return name
 
@@ -88,7 +88,7 @@ def build_ssa(cfg: CFG) -> SSAResult:
             return stacks[var][-1]
         return var
 
-        # Rename in dominator-tree preorder so all defs dominate their uses
+    # 按支配树先序重命名，确保每次定义支配其使用
     children: dict[str, list[str]] = {b: [] for b in cfg.blocks}
     for b, d in cfg.idom.items():
         if d is not None and d in children:
@@ -110,7 +110,7 @@ def build_ssa(cfg: CFG) -> SSAResult:
                 new = new_name(ins.result)
                 pushed.append(ins.result)
                 ins.result = new
-                # Fill φ incoming values when visiting each predecessor
+        # Fill φ incoming values when visiting each predecessor
         for succ, _ in cfg.blocks[b].succs:
             for phi in phis.get(succ, []):
                 phi.incoming[b] = lookup(phi.var)

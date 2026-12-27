@@ -21,7 +21,7 @@ from typing import Iterable
 
 from .ir import CFG, Instr, ProgramIR
 
-# Andersen's four inclusion constraint kinds
+# Andersen 四类包含约束
 ADDR = "addr"    # dst = &src
 COPY = "copy"    # dst = src
 LOAD = "load"    # dst = *src
@@ -86,7 +86,7 @@ class AndersenSolver:
     def points_to(self, name: str) -> set[str]:
         return self.pts.setdefault(name, set())
 
-        # Field-sensitive heap cells; arrays share the wildcard field
+    # 域敏感堆单元：不同字段分开记录，数组统一使用通配域 *
     def heap_cell(self, base: str, field: str) -> str:
         return f"({base}.{field})" if self.field_sensitive and field != WILDCARD else f"({base}.*)"
 
@@ -101,7 +101,7 @@ class AndersenSolver:
             self.points_to(val_var)
         for var, obj in self.addrof.items():
             self.points_to(var).add(obj)
-                # Monotone inclusion over a finite powerset lattice ⇒ least fixed point
+        # 有限幂集格上的单调包含迭代 ⇒ 最小不动点
         changed = True
         iters = 0
         while changed:
@@ -261,7 +261,7 @@ class InterproceduralPointerAnalysis:
                                         self._qualify(ins.arg1, cname)))
             for ins in sites.get(fn, []):
                 callee = ins.target
-                # k=0 shares one formal binding across call sites (context-insensitive)
+                # k=0 时所有调用点共享一份形参绑定（上下文不敏感）
                 next_ctx = ctx + (f"{fn}@{ins.line}",)
                 cn = self._context_name(callee, next_ctx)
                 params = self.program.prog.get(callee).params
