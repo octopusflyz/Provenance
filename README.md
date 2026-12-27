@@ -1,6 +1,8 @@
 # Provenance
 
-**Provenance** 是一个面向教学与实用验证的**多阶段程序分析工作台**。它自带一门小型命令式语言 **PAL（Program Analysis Language）** 的完整前端，并在此基础上把课程中学习的核心程序分析技术串成一条端到端流水线：
+**Provenance** 是一个面向带 `assert` 规约的小型命令式程序的**程序分析工具**：把源码自动翻译成统一的中间表示，然后组合静态证明、动态反例生成与故障定位，回答「断言是否必然成立」「若不成立该输入什么」「问题可能在哪几行」「复现输入能否进一步缩短」四类问题。
+
+它自带一门小型语言 **PAL（Program Analysis Language）** 的完整前端，所有核心分析均建立在同一个 TAC / CFG / 调用图之上，形成一条可交叉验证的诊断链：
 
 ```
 PAL 源码 → 词法/语法 → AST → 三地址码 TAC → CFG / 调用图 / 支配树 / DF⁺
@@ -12,7 +14,7 @@ PAL 源码 → 词法/语法 → AST → 三地址码 TAC → CFG / 调用图 / 
         └─ 错误定位：PDG 切片 + SBFL(Ochiai/Tarantula) + ddmin 差异调试
 ```
 
-本项目**不调用现成静态分析器**：除 `z3-solver` 作为约束求解器外，词法、语法、IR、CFG、支配计算、工作表求解、Andersen 约束求解、SSA 构造、符号执行与错误定位均为原创实现。
+本项目**不调用现成静态分析器**：除 `z3-solver` 作为约束求解器外，词法、语法、IR、CFG、支配计算、工作表求解、Andersen 约束求解、SSA 构造、符号执行与错误定位均为独立实现。
 
 > 完整中文项目报告：[REPORT.md](REPORT.md)
 
@@ -37,19 +39,6 @@ PYTHONPATH=src python3 -m pal.ddmin_driver demos/02_buggy_guard.pal --seed=0,0,0
 ```
 
 也可以加 `src` 到 `PYTHONPATH` 后在 Python 中直接调用各模块（`pal.syntax`, `pal.ir`, `pal.dataflow`, `pal.pointer`, `pal.ssa`, `pal.symbolic`, `pal.fault_localizer`, `pal.ddmin_driver`）。
-
-## 课程知识点覆盖（8/8 项）
-
-| 课程模块 | 本项目的实现 |
-|---|---|
-| 程序表示 | `syntax.py` 词法/递归下降 AST；`ir.py` 单操作符 TAC、三条 leader 规则划分基本块、`true/false/uncond` 标注 CFG、调用图 |
-| 数据流分析（单调框架） | `dataflow.py` 通用 worklist；符号、可达定值、可用表达式、活跃变量、繁忙表达式五大分析 |
-| 抽象解释与数值域 | `dataflow.py` 区间域 `[lo, hi]`、伽罗瓦连接语义、延迟加宽 + 变窄、分支条件反向精化、断言三类判定 |
-| 过程间分析 | `ir.py` 调用图；`pointer.py` 实参→形参、返回值回传、`k` 调用点克隆，演示上下文不敏感“串流” |
-| 指针分析 | `pointer.py` Andersen 四类约束（`&`、copy、`*b` 读、`*a` 写）+ 域敏感堆单元不动点 |
-| SSA 与稀疏分析 | `ir.py` 迭代支配 / idom / DF；`ssa.py` DF⁺ φ 插入 + 支配树栈重命名 |
-| 约束求解与符号执行 | `symbolic.py` Z3 路径条件合取、分支复制、`Cond ∧ ¬assert` 反例；Concolic/EGT 具体补救 |
-| 错误定位与测试 | `fault_localizer.py` PDG 数据/控制依赖切片；SBFL 覆盖矩阵 + Ochiai/Tarantula；ddmin |
 
 ## 目录结构
 
@@ -96,3 +85,18 @@ $ PYTHONPATH=src python3 -m pal.cli analyze demos/02_buggy_guard.pal --symbolic
 === Symbolic execution: 2 states, 3 SMT queries, 11 TAC instructions covered (complete) ===
   [assertion failure] main line 8 (lower_guard_bug): counterexample {seed#0=0} | path: main:5
 ```
+
+---
+
+## 课程知识点覆盖（8/8 项）
+
+| 课程模块 | 本项目的实现 |
+|---|---|
+| 程序表示 | `syntax.py` 词法/递归下降 AST；`ir.py` 单操作符 TAC、三条 leader 规则划分基本块、`true/false/uncond` 标注 CFG、调用图 |
+| 数据流分析（单调框架） | `dataflow.py` 通用 worklist；符号、可达定值、可用表达式、活跃变量、繁忙表达式五大分析 |
+| 抽象解释与数值域 | `dataflow.py` 区间域 `[lo, hi]`、伽罗瓦连接语义、延迟加宽 + 变窄、分支条件反向精化、断言三类判定 |
+| 过程间分析 | `ir.py` 调用图；`pointer.py` 实参→形参、返回值回传、`k` 调用点克隆，演示上下文不敏感“串流” |
+| 指针分析 | `pointer.py` Andersen 四类约束（`&`、copy、`*b` 读、`*a` 写）+ 域敏感堆单元不动点 |
+| SSA 与稀疏分析 | `ir.py` 迭代支配 / idom / DF；`ssa.py` DF⁺ φ 插入 + 支配树栈重命名 |
+| 约束求解与符号执行 | `symbolic.py` Z3 路径条件合取、分支复制、`Cond ∧ ¬assert` 反例；Concolic/EGT 具体补救 |
+| 错误定位与测试 | `fault_localizer.py` PDG 数据/控制依赖切片；SBFL 覆盖矩阵 + Ochiai/Tarantula；ddmin |

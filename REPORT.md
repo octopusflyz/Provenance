@@ -115,9 +115,7 @@ DF(n) = { y | ∃ p ∈ pred(y), n ∈ dom(p), n ∉ dom_strict(y) }
 
 `dataflow.worklist()` 实现课堂单调框架：
 
-\[
-IN[v] = \bigsqcup_{p \in pred(v)} OUT[p], \qquad OUT[v] = f_v(IN[v])
-\]
+`IN[v] = ⊔ OUT[p] (p ∈ pred(v))`，`OUT[v] = f_v(IN[v])`
 
 仅当 `OUT[v]` 变化时才把其后继加入工作表。安全性来自两个条件：(1) 转换函数 `f_v` 单调；(2) 合并操作 `⊔` 与抽象域偏序相容。有限高度 + 单调 ⇒ 最小不动点必然收敛。对于 `may` 分析取并集（上近似，不漏报）；对于 `must` 分析取交集（下近似，不误报肯定成立的结论）。
 
@@ -141,25 +139,19 @@ IN[v] = \bigsqcup_{p \in pred(v)} OUT[p], \qquad OUT[v] = f_v(IN[v])
 
 具体语义为整数集 `ℤ`，抽象域为闭区间 `[lo, hi]`（`lo/hi ∈ ℤ ∪ {±∞}`，`lo > hi` 表示 `⊥`）：
 
-\[
-\alpha(S) = [\min S, \max S], \qquad \gamma([a,b]) = \{ n \in \mathbb{Z} \mid a \le n \le b \}
-\]
+`α(S) = [min S, max S]`，`γ([a, b]) = { n ∈ ℤ | a ≤ n ≤ b }`
 
-抽象算术按区间端点运算，例如 `[a,b] + [c,d] = [a+c, b+d]`，`[a,b] * [c,d] = [\min(ac,ad,bc,bd), \max(...)]`。条件分支采用**反向条件精化**：根据比较指令 `t = (i < 10)` 在 true/false 边上用 `meet` 缩窄 `i` 与常量的区间，实现关系型信息的传播（否则纯区间域无法从 `i < 10` 推出循环不变式）。
+抽象算术按区间端点运算，例如 `[a,b] + [c,d] = [a+c, b+d]`，`[a,b] * [c,d] = [min(ac, ad, bc, bd), max(ac, ad, bc, bd)]`。条件分支采用**反向条件精化**：根据比较指令 `t = (i < 10)` 在 true/false 边上用 `meet` 缩窄 `i` 与常量的区间，实现关系型信息的传播（否则纯区间域无法从 `i < 10` 推出循环不变式）。
 
 ### 4.2 加宽保障终止，变窄恢复精度
 
 区间格高度无限，循环迭代可能不收敛。实现 Cousot & Cousot 加宽算子：
 
-\[
-[a,b] \nabla [c,d] = [\, c \ge a ? a : -\infty,\ \ d \le b ? b : +\infty\,]
-\]
+`[a, b] ∇ [c, d] = [ c ≥ a ? a : -∞ ,  d ≤ b ? b : +∞ ]`
 
 即下界若下降则跳到 `-∞`，上界若上升则跳到 `+∞`。为避免过早丢失精度，采用**延迟加宽**（前 `WIDEN_DELAY=2` 次仅 join，之后启用加宽）。到达不动点后再执行有限轮**变窄**（`NARROW_ROUNDS=6`）：
 
-\[
-[a,b] \Delta [c,d] = [\, a = -\infty ? c : \max(a,c),\ \ b = +\infty ? d : \min(b,d) \,]
-\]
+`[a, b] Δ [c, d] = [ a = -∞ ? c : max(a, c) ,  b = +∞ ? d : min(b, d) ]`
 
 示例 `demos/01_loop_intervals.pal` 中 `while (i < 10) i = i + 1;` 触发 4 次加宽后收敛：
 
@@ -273,17 +265,17 @@ B2:
 
 `build_spectra()` 批量运行测试输入，记录语句覆盖矩阵和每条测试通过/失败；对每条语句统计四元组：
 
-\[
-aef = \#(\text{failed} \cap \text{hit}),\; anf = \#(\text{failed} \cap \neg\text{hit}),\,
-aep = \#(\text{passed} \cap \text{hit}),\, anp = \#(\text{passed} \cap \neg\text{hit})
-\]
+```text
+aef = |failed ∩ hit|       anf = |failed ∩ ¬hit|
+aep = |passed ∩ hit|       anp = |passed ∩ ¬hit|
+```
 
 并计算 Ochiai 与 Tarantula 可疑度排序：
 
-\[
-\text{Ochiai} = \frac{aef}{\sqrt{(aef+anf)(aef+aep)}}, \qquad
-\text{Tarantula} = \frac{aef/(aef+anf)}{aef/(aef+anf) + aep/(aep+anp)}
-\]
+```text
+Ochiai    = aef / sqrt((aef + anf) * (aef + aep))
+Tarantula = [aef / (aef + anf)] / [aef / (aef + anf) + aep / (aep + anp)]
+```
 
 在 `demos/02_buggy_guard.pal` 上，Tarantula 将真正出错的分支断言 `line 6 (upper_guard_bug)` 排在首位（1.0000），Ochiai 将必经分支条件排在前列，为人工排查提供定位线索。
 
