@@ -275,7 +275,7 @@ PYTHONPATH=src python3 -m pal.cli analyze <file.pal> --interval --sign --ssa
 PYTHONPATH=src python3 -m pal.cli analyze <file.pal> --pointer 0   # 上下文不敏感
 PYTHONPATH=src python3 -m pal.cli analyze <file.pal> --pointer 1   # 1-调用点敏感
 PYTHONPATH=src python3 -m pal.cli analyze <file.pal> --symbolic --concolic
-PYTHONPATH=src python3 -m pal.cli analyze <file.pal> --sbfl --inputs -5,-4,-3,-2,-1,0,1,2,3
+PYTHONPATH=src python3 -m pal.cli analyze <file.pal> --sbfl --inputs=-5,-4,-3,-2,-1,0,1,2,3
 PYTHONPATH=src python3 -m pal.cli analyze <file.pal> --slice <TAC_IDX>
 PYTHONPATH=src python3 -m pal.cli analyze <file.pal> --dot      # Graphviz CFG/调用图
 PYTHONPATH=src python3 -m pal.cli analyze <file.pal> --json     # 结构化输出
