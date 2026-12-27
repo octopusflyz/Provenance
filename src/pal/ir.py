@@ -144,7 +144,7 @@ class Lowerer:
         # Branches store their jump target in ``arg2`` (``arg1`` is the condition
         # for if_false / if_true, unused for goto); other ops keep the canonical
         # ``arg1``/``arg2`` operand order.
-        # 跳转目标统一塞进 arg2，别再搞混了
+                # Jump targets are stored in ``arg2`` across all branch opcodes
         if op in ("goto", "if_false", "if_true") and arg2 is None:
             arg2 = arg1
             arg1 = None
@@ -157,7 +157,7 @@ class Lowerer:
         for p in self.fn.params:
             self.emit("param", arg1=p, line=self.fn.span.line)
         self.stmts(flatten(self.fn.body))
-        # 函数末尾补一个默认 ret，省得 CFG 掉出末尾
+                # Emit an implicit return so the CFG always has a valid terminator
         self.emit("ret", line=self.fn.span.line)
         return self.instrs
 
@@ -169,7 +169,7 @@ class Lowerer:
         line = s.span.line
         if isinstance(s, Assign):
             val = self.expr(s.value)
-            # 字段写入要留个 def，不然后面 dataflow 看不见这次赋值
+                        # Emit a def for the base so dataflow observes the field write
             if s.field is not None:
                 # ``base.field = val``: base expression is a variable or chain.
                 base = s.target
@@ -185,7 +185,7 @@ class Lowerer:
                 self.emit("assign", result=s.target, arg1=val, line=line)
         elif isinstance(s, If):
             cond = self.expr(s.cond)
-            # if 拆成 false 跳 else + true 顺序落下去
+                        # Lower if as: false -> else label, true -> fall-through
             else_l = self.label("Lelse")
             end_l = self.label("Lend")
             self.emit("if_false", arg1=cond, arg2=else_l, line=line)
@@ -195,7 +195,7 @@ class Lowerer:
             self.stmts(s.else_body)
             self.emit("label", arg1=end_l, label=end_l, line=line)
         elif isinstance(s, While):
-            # while 头是回边目标，body 再单独起个块
+                        # Loop header is the back-edge target; body is a separate block
             head_l = self.label("Lhead")
             body_l = self.label("Lbody")
             end_l = self.label("Lend")
@@ -254,7 +254,7 @@ class Lowerer:
                 rhs_l = self.label("Lrhs")
                 end_l = self.label("Lend")
                 l = self.expr(e.lhs)
-                # 短路 &&：先置 0，左边假就直接跳走
+                                # Short-circuit &&: default to 0, jump out if lhs is false
                 self.emit("const", result=t, arg1=0, line=line)
                 self.emit("if_false", arg1=l, arg2=end_l, line=line)
                 self.emit("label", arg1=rhs_l, label=rhs_l, line=line)
@@ -267,7 +267,7 @@ class Lowerer:
                 rhs_l = self.label("Lrhs")
                 end_l = self.label("Lend")
                 l = self.expr(e.lhs)
-                # 短路 ||：先置 1，左边真就直接跳走
+                                # Short-circuit ||: default to 1, jump out if lhs is true
                 self.emit("const", result=t, arg1=1, line=line)
                 self.emit("if_true", arg1=l, arg2=end_l, line=line)
                 self.emit("label", arg1=rhs_l, label=rhs_l, line=line)
@@ -284,7 +284,7 @@ class Lowerer:
         if isinstance(e, Alloc):
             size = self.expr(e.size)
             t = self.fresh("obj")
-            # new 先占一个抽象对象编号，具体堆由指针分析/符号执行管
+                        # ``new`` allocates an abstract object id; heap is modeled downstream
             self.emit("new", result=t, arg1=size, line=line)
             return t
         if isinstance(e, FieldLoad):
@@ -321,7 +321,7 @@ def build_cfg(name: str, instrs: list[Instr]) -> CFG:
     # ``assert`` continues to the next statement on success (and aborts on
     # failure, modelled by an edge to the virtual exit), so only unconditional
     # jumps, conditional branches, and returns end a basic block.
-    # assert 不算终止指令：断言成功还得往下走，所以不在此集合
+        # ``assert`` continues on success, so it is not a basic-block terminator
     terminators = {"goto", "if_false", "if_true", "ret"}
     for i, ins in enumerate(instrs):
         if ins.label:
@@ -348,7 +348,7 @@ def build_cfg(name: str, instrs: list[Instr]) -> CFG:
         if ins.label:
             label_block[ins.label] = owner[i]
 
-    # 虚拟出口块，ret 和失败的 assert 都汇到这儿
+        # Virtual exit block: target of returns and failing assertions
     exit_name = f"B{len(sorted_leaders)}"
     blocks[exit_name] = Block(exit_name, [])
 
@@ -358,7 +358,7 @@ def build_cfg(name: str, instrs: list[Instr]) -> CFG:
             continue
         last = blk.instrs[-1]
         next_block = f"B{idx + 1}" if idx + 1 < len(blocks) else exit_name
-        # 最后一条指令决定出边：分支两条、其余一条
+                # The block's last instruction determines its outgoing CFG edges
         if last.op == "goto":
             blk.succs.append((label_block[last.arg2], "uncond"))  # type: ignore[index]
         elif last.op == "if_false":
@@ -400,7 +400,7 @@ def compute_dominators(cfg: CFG) -> None:
     # Prune unreachable blocks created by fall-through after unconditional
     # terminators: they cannot be reached from the entry and would otherwise
     # pollute dominators / dataflow results.
-    # 顺序块到 ret 后可能留下不可达块，先剪掉免得污染支配计算
+        # Prune unreachable fall-through blocks before computing dominators
     reachable: set[str] = set()
     stack = [cfg.entry]
     while stack:
@@ -434,7 +434,7 @@ def compute_dominators(cfg: CFG) -> None:
                 changed = True
 
     dom[cfg.entry] = {cfg.entry}
-    # idom 取 dom 集合最大的那个严格支配者，就是最近的
+        # Immediate dominator = strict dominator with the largest dominator set
     idom: dict[str, Optional[str]] = {cfg.entry: None}
     for n in rpo:
         if n == cfg.entry:
@@ -444,7 +444,7 @@ def compute_dominators(cfg: CFG) -> None:
         # dominator tree, the one whose dom set is largest).
         idom[n] = max(strict, key=lambda d: (len(dom[d]), rpo.index(d))) if strict else None
 
-    # Cytron 的相交函数，沿 idom 链往上升
+        # Cytron's nearest-common-dominator query along the idom chain
     def intersects(a: str, b: str) -> str:
         """Nearest common dominator via idom chain (Cytron et al.)."""
         while a != b and a in dom and b in dom:
@@ -505,7 +505,7 @@ class ProgramIR:
         for name, instrs in self.tac.items():
             for ins in instrs:
                 if ins.op == "call" and ins.target in self.cfgs:
-                    # 调用图顺手建出来，后面过程间分析和导出 DOT 要用
+                    # Build the call graph for interprocedural / DOT export
                     self.callers[ins.target].add(name)
                     self.callees[name].add(ins.target)
                     self.call_sites[name].append(ins)

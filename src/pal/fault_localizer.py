@@ -34,7 +34,7 @@ class PDG:
     def backward_slice(self, criterion: tuple[str, int]) -> set[tuple[str, int]]:
         rev: dict[tuple[str, int], set[tuple[str, int]]] = {}
         for src, dst in self.all_edges():
-            # 后向切片就把依赖边反着走一遍，能到的都算相关
+                        # Backward slice = reverse reachability over PDG edges
             rev.setdefault(dst, set()).add(src)
         seen = {criterion}
         work = [criterion]
@@ -116,7 +116,7 @@ def build_pdg(cfg: CFG) -> PDG:
         needed = uses(cfg.instrs[use_idx])
         if not needed:
             continue
-        # 看一个 use 时，先取块入口的到达定值，再扫块内前面的指令
+                # Combine block-entry reaching definitions with earlier defs in this block
         reaching = set(rd.IN[bname])
         for ins in cfg.blocks[bname].instrs:
             i = cfg.idx(ins)
@@ -145,7 +145,7 @@ def build_pdg(cfg: CFG) -> PDG:
         bnode = by_idx.get(bidx)
         if bnode is None:
             continue
-        # 控制依赖止于分支自身的直接后置支配者，提前 return 也没问题
+                # Stop at the branch's immediate post-dominator (handles early returns)
         stop = ipdom.get(b)
         for s, edge in blk.succs:
             runner = s
@@ -205,7 +205,7 @@ class Spectra:
 
     @staticmethod
     def ochiai(aef: int, anf: int, aep: int, anp: int) -> float:
-        # Ochiai：失败覆盖率 / sqrt(总失败 × 总命中)，经典公式
+                # Ochiai: aef / sqrt((aef + anf) * (aef + aep))
         denom = math.sqrt((aef + anf) * (aef + aep))
         return aef / denom if denom > 0 else 0.0
 
@@ -213,7 +213,7 @@ class Spectra:
     def tarantula(aef: int, anf: int, aep: int, anp: int) -> float:
         nf = aef + anf
         np_ = aep + anp
-        # Tarantula：比较失败上下文里的命中率和通过上下文里的命中率
+                # Tarantula: failed-hit ratio normalized by passed-hit ratio
         failed = aef / nf if nf else 0.0
         passed = aep / np_ if np_ else 0.0
         return failed / (failed + passed) if (failed + passed) > 0 else 0.0
@@ -283,10 +283,11 @@ def ddmin(candidate: list, test: Callable[[list], bool]) -> list:
         current = list(candidate)
         while len(current) >= 2:
             chunk = max(1, len(current) // n)
+            # ddmin: first try retaining each individual 1/n chunk
             chunks = [current[i:i + chunk] for i in range(0, len(current), chunk)]
             reduced = None
             for c in chunks:
-                # ddmin 先试每个 1/n 块，命中就立刻缩小范围
+                                # ddmin: first try retaining each individual 1/n chunk
                 if test(c):
                     reduced = c
                     n = 2

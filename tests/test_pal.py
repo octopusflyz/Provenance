@@ -65,7 +65,7 @@ class DataflowTests(unittest.TestCase):
         src = "fn main(){let i=0; while(i<10){i=i+1;} assert(i==10, ok);}"
         cfg = ProgramIR(parse(src)).cfgs["main"]
         res = IntervalAnalysis(cfg).run()
-        # 循环必须触发加宽，不然区间域可能不终止
+                # A loop must trigger widening to guarantee termination
         self.assertGreater(res.widenings, 0, "loop should trigger widening")
         checks = res.assert_checks(cfg)
         self.assertEqual(checks[0]["verdict"], "proven")
@@ -102,7 +102,7 @@ class PointerTests(unittest.TestCase):
         ci = InterproceduralPointerAnalysis(pir, k=0).solve()
         cs = InterproceduralPointerAnalysis(pir, k=1).solve()
         # Context-insensitive: p and q may alias (false positive).
-        # k=0 会串流出假别名，这正是要演示的现象
+                # k=0 merges call contexts and yields a false alias (expected)
         self.assertTrue(ci.aliases("set_first:p", "set_first:q"))
         # 1-callsite context-sensitive: no single call site makes p and q alias.
         for ctx in ("set_first<main@15>", "set_first<main@16>"):
@@ -166,7 +166,7 @@ class FaultLocalizationTests(unittest.TestCase):
         data = [1, 2, 3, 4, 5, 6, 7, 8]
         m = ddmin(data, lambda xs: sum(xs) >= 10)
         self.assertGreaterEqual(sum(m), 10)
-        # 1-minimal：删掉任意一个元素都不再失败
+                # 1-minimal: removing any single element eliminates the failure
         for i in range(len(m)):
             self.assertLess(sum(m[:i] + m[i + 1:]), 10)
 
